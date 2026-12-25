@@ -1,0 +1,52 @@
+# 晓寒压缩 PC 版构建：Setup.exe 安装向导版 + 绿色版 zip
+# 仓库根目录需含 core/ 与 pc/（本文件放仓库 .github/workflows/ 时把
+# working-directory 路径按实际布局调整；当前按 pc/ 为工作目录编写，
+# core 位于 ../core）。
+name: build-pc
+on:
+  workflow_dispatch:
+  push:
+    tags: ["pc-v*"]
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: 核心冒烟测试
+        run: python ../core/smoke_test.py
+      - name: PyInstaller 打包（目录版，含 core 模块）
+        run: >
+          pyinstaller --noconfirm --windowed --name XiaohanYasuo
+          --paths ../core --paths .
+          --hidden-import xiaohan_yasuo_core
+          --hidden-import xiaohan_yasuo_gui
+          --hidden-import context_menu
+          xiaohan_yasuo_pc.py
+      - name: 绿色版 zip（解压即用，额外提供）
+        shell: pwsh
+        run: |
+          Copy-Item README.md,使用说明.md,更新内容说明.md,context-menu.reg dist/XiaohanYasuo/
+          Compress-Archive -Path dist/XiaohanYasuo/* -DestinationPath XiaohanYasuo-PC-v1.0.0-green.zip
+      - name: Inno Setup 安装向导版
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+      - name: 上传产物（缺文件即失败）
+        uses: actions/upload-artifact@v4
+        with:
+          name: XiaohanYasuo-PC-v1.0.0
+          if-no-files-found: error
+          path: |
+            pc/dist-installer/XiaohanYasuo-Setup-v1.0.0.exe
+            pc/XiaohanYasuo-PC-v1.0.0-green.zip
